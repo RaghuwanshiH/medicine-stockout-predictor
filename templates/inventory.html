@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+
+{% block title %}Inventory &amp; Expiry — MediStock{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Inventory &amp; Expiry Intelligence</h1>
+    <p class="page-subtitle">FEFO (First-Expired-First-Out) tracking, wastage estimation, and stock adjustments.</p>
+  </div>
+  <a href="#add-medicine-section" class="btn btn-primary btn-lg">+ Add Medicine</a>
+</div>
+
+<section class="panel" aria-label="Search and filter inventory">
+  <form method="GET" action="{{ url_for('main.inventory') }}" class="filter-form">
+    <div class="filter-row">
+      <div class="filter-field grow">
+        <label for="search-input">Search Medicine or Facility</label>
+        <input
+          type="search"
+          id="search-input"
+          name="q"
+          class="form-control"
+          placeholder="Search inventory..."
+          value="{{ query }}"
+          autocomplete="off"
+        />
+      </div>
+      <div class="filter-field">
+        <label for="facility-filter">Facility</label>
+        <select id="facility-filter" name="facility_id" class="form-control">
+          <option value="all" {% if facility_filter == 'all' %}selected{% endif %}>All Facilities</option>
+          {% for fac in state.facilities %}
+          <option value="{{ fac.id }}" {% if facility_filter == (fac.id | string) %}selected{% endif %}>{{ fac.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-secondary btn-lg">Filter</button>
+        <button type="button" id="clear-filters-btn" class="btn btn-outline btn-lg">Clear</button>
+      </div>
+    </div>
+
+    <div class="status-pills" role="group" aria-label="Filter by risk status">
+      <button type="button" class="status-pill {% if status_filter == 'ALL' %}active{% endif %}" data-status-filter="ALL">All</button>
+      <button type="button" class="status-pill pill-red {% if status_filter == 'RED' %}active{% endif %}" data-status-filter="RED">&#9679; RED - Danger</button>
+      <button type="button" class="status-pill pill-yellow {% if status_filter == 'YELLOW' %}active{% endif %}" data-status-filter="YELLOW">&#9650; YELLOW - Warning</button>
+      <button type="button" class="status-pill pill-green {% if status_filter == 'GREEN' %}active{% endif %}" data-status-filter="GREEN">&#10003; GREEN - Safe</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel" aria-label="Full inventory list sorted by expiry">
+  <div class="panel-header">
+    <h2>All Facility Stock (FEFO Order)</h2>
+    <span class="panel-meta" id="visible-row-count" aria-live="polite">Showing {{ filtered_items | length }} item(s)</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table" id="medicine-table">
+      <caption>Inventory across all rural clinics with expiry badges, estimated wastage, and recommended FEFO actions.</caption>
+      <thead>
+        <tr>
+          <th scope="col">Medicine</th>
+          <th scope="col">Facility</th>
+          <th scope="col">Stock</th>
+          <th scope="col">Daily Use</th>
+          <th scope="col">Days Left</th>
+          <th scope="col">Expiry &amp; Wastage</th>
+          <th scope="col">Recommended Action</th>
+          <th scope="col">Status</th>
+          <th scope="col">Controls</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in filtered_items %}
+        <tr
+          class="med-row row-{{ item.status_css }}"
+          data-name="{{ item.name | lower }}"
+          data-facility-id="{{ item.facility_id }}"
+          data-facility-name="{{ item.facility_name | lower }}"
+          data-status="{{ item.status_code }}"
+        >
+          <td data-label="Medicine">
+            <div class="cell-primary">{{ item.name }}</div>
+            {% if item.is_use_first %}
+              <span class="chip chip-fefo">Use First</span>
+            {% endif %}
+          </td>
+          <td data-label="Facility">{{ item.facility_name }}</td>
+          <td data-label="Stock"><strong>{{ item.stock_display }}</strong></td>
+          <td data-label="Daily Use">{{ item.daily_use_display }}/day</td>
+          <td data-label="Days Left">{{ item.days_left_display }} days</td>
+          <td data-label="Expiry &amp; Wastage">
+            <div>{{ item.expiry_date }}</div>
+            <span class="chip {% if item.is_expired %}chip-expired{% elif item.is_expiring_soon %}chip-expiring{% else %}chip-safe{% endif %}">
+              {{ item.expiry_badge }}
+            </span>
+            {% if item.wastage_units > 0 %}
+              <div class="cell-sub">Est. wastage: {{ item.wastage_units }} units (Rs {{ item.wastage_value | round(0) | int }})</div>
+            {% endif %}
+          </td>
+          <td data-label="Recommended Action"><strong>{{ item.recommended_expiry_action }}</strong></td>
+          <td data-label="Status">
+            <span class="status-badge badge-{{ item.status_css }}">
+              {% if item.status_code == 'RED' %}&#9679;{% elif item.status_code == 'YELLOW' %}&#9650;{% else %}&#10003;{% endif %}
+              {{ item.status_label }}
+            </span>
+          </td>
+          <td data-label="Controls">
+            <div class="action-stack">
+              <form method="POST" action="{{ url_for('main.record_daily_use', med_id=item.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="next_page" value="inventory" />
+                <button type="submit" class="btn btn-action btn-use">-1 Day Use</button>
+              </form>
+              <button
+                type="button"
+                class="btn btn-action btn-restock open-restock-btn"
+                data-med-id="{{ item.id }}"
+                data-med-name="{{ item.name }}"
+                data-facility-name="{{ item.facility_name }}"
+              >
+                + Restock
+              </button>
+              <form method="POST" action="{{ url_for('main.delete_medicine', med_id=item.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="next_page" value="inventory" />
+                <button type="submit" class="btn btn-action btn-danger-outline">Remove</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="9" class="empty-cell">No inventory records match this filter.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel" id="add-medicine-section" aria-label="Add new medicine">
+  <div class="panel-header">
+    <h2>Add New Medicine</h2>
+    <span class="panel-meta">All inputs validated before saving</span>
+  </div>
+  <form method="POST" action="{{ url_for('main.add_medicine') }}" class="add-form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <input type="hidden" name="next_page" value="inventory" />
+    <div class="form-grid">
+      <div class="form-field">
+        <label for="add-name">Medicine Name *</label>
+        <input type="text" id="add-name" name="name" class="form-control" required maxlength="100" />
+      </div>
+      <div class="form-field">
+        <label for="add-facility">Facility *</label>
+        <select id="add-facility" name="facility_id" class="form-control" required>
+          {% for fac in state.facilities %}
+          <option value="{{ fac.id }}">{{ fac.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-field">
+        <label for="add-stock">Current Stock *</label>
+        <input type="number" id="add-stock" name="stock" class="form-control" min="0" max="100000" step="0.5" required />
+      </div>
+      <div class="form-field">
+        <label for="add-daily-use">Daily Use *</label>
+        <input type="number" id="add-daily-use" name="daily_use" class="form-control" min="0" max="100000" step="0.5" required />
+      </div>
+      <div class="form-field">
+        <label for="add-expiry">Expiry Date *</label>
+        <input type="date" id="add-expiry" name="expiry_date" class="form-control" required value="{{ state.today_iso }}" />
+      </div>
+      <div class="form-field">
+        <label for="add-price">Unit Price (Rs)</label>
+        <input type="number" id="add-price" name="unit_price" class="form-control" min="0" max="100000" step="0.5" value="10" />
+      </div>
+      <div class="form-field">
+        <label for="add-lead">Lead Time (days)</label>
+        <input type="number" id="add-lead" name="lead_time" class="form-control" min="0" max="365" value="{{ state.settings.lead_time }}" />
+      </div>
+      <div class="form-field">
+        <span class="field-label-static">Live Days Left Preview</span>
+        <div id="days-left-preview" class="preview-box" aria-live="polite">Enter stock and daily use</div>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-xl">Save Medicine</button>
+  </form>
+</section>
+
+<div id="restock-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="restock-modal-title">
+  <div class="modal-card">
+    <h2 id="restock-modal-title">Restock Medicine</h2>
+    <p id="restock-modal-desc" class="modal-subtitle"></p>
+    <div class="quick-amt-grid">
+      <button type="button" class="btn btn-outline btn-lg quick-restock-amt" data-amount="25">+25</button>
+      <button type="button" class="btn btn-outline btn-lg quick-restock-amt" data-amount="50">+50</button>
+      <button type="button" class="btn btn-outline btn-lg quick-restock-amt" data-amount="100">+100</button>
+    </div>
+    <form id="restock-form" method="POST" action="">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <input type="hidden" name="next_page" value="inventory" />
+      <div class="form-field">
+        <label for="restock-amount-input">Quantity to Add</label>
+        <input type="number" id="restock-amount-input" name="amount" class="form-control" min="1" max="100000" step="1" value="50" required />
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="restock-cancel-btn" class="btn btn-outline btn-lg">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-lg">Confirm Restock</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

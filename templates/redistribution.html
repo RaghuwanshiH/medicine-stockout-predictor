@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}Smart Resource Redistribution — MediStock{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Smart Resource Redistribution</h1>
+    <p class="page-subtitle">Balance surplus inventory across clinics, prioritizing earliest-expiring stock and shortest distance.</p>
+  </div>
+  <form method="POST" action="{{ url_for('main.refresh_transfers') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <input type="hidden" name="next_page" value="redistribution" />
+    <button type="submit" class="btn btn-primary btn-lg">Refresh AI Proposals</button>
+  </form>
+</div>
+
+<!-- Map-Style Facility Overview Cards -->
+<section class="panel" aria-label="Facility network overview">
+  <div class="panel-header">
+    <h2>Facility Network Overview</h2>
+    <span class="panel-meta">Surplus = Stock &minus; Daily Use &times; (Lead Time + {{ state.settings.safety_days }} Safety Days)</span>
+  </div>
+  <div class="facility-grid">
+    {% for fac in state.facility_overview %}
+    <article class="facility-map-card">
+      <div class="facility-head">
+        <h3>{{ fac.name }}</h3>
+        <span class="facility-dist">{{ fac.district }} &middot; {{ fac.distance_km | round(0) | int }} km hub</span>
+      </div>
+      <div class="facility-badges">
+        <span class="mini-badge mini-green">Surplus: {{ fac.surplus_count }}</span>
+        <span class="mini-badge mini-red">At Risk: {{ fac.at_risk_count }}</span>
+        <span class="mini-badge mini-yellow">Expiring: {{ fac.expiring_count }}</span>
+        <span class="mini-badge mini-blue">Suggested Transfers: {{ fac.suggested_transfers_count }}</span>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<!-- Transfers Queue & History Table -->
+<section class="panel" aria-label="Redistribution proposals table">
+  <div class="panel-header">
+    <h2>Redistribution Proposals &amp; Transfer Log</h2>
+    <span class="panel-meta">Approving transfers moves stock atomically in SQLite</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <caption>Inter-facility medicine transfer proposals with distance, expiry priority, status, and approval actions.</caption>
+      <thead>
+        <tr>
+          <th scope="col">From Facility</th>
+          <th scope="col">To Facility</th>
+          <th scope="col">Medicine</th>
+          <th scope="col">Quantity</th>
+          <th scope="col">Reason</th>
+          <th scope="col">Distance</th>
+          <th scope="col">Expiry Priority</th>
+          <th scope="col">Status</th>
+          <th scope="col">Decision</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tr in state.transfers %}
+        <tr class="{% if tr.status == 'Pending' %}row-yellow{% elif tr.status == 'Approved' %}row-green{% endif %}">
+          <td data-label="From Facility"><strong>{{ tr.from_facility_name }}</strong></td>
+          <td data-label="To Facility"><strong>{{ tr.to_facility_name }}</strong></td>
+          <td data-label="Medicine">{{ tr.medicine_name }}</td>
+          <td data-label="Quantity"><strong>{{ tr.quantity | round(0) | int }}</strong> units</td>
+          <td data-label="Reason">{{ tr.reason }}</td>
+          <td data-label="Distance">{{ tr.distance_km | round(0) | int }} km</td>
+          <td data-label="Expiry Priority">
+            <span class="priority-badge priority-{{ tr.expiry_priority | lower }}">{{ tr.expiry_priority }}</span>
+          </td>
+          <td data-label="Status">
+            <span class="status-badge {% if tr.status == 'Approved' %}badge-green{% elif tr.status == 'Rejected' %}badge-red{% else %}badge-yellow{% endif %}">
+              {{ tr.status }}
+            </span>
+          </td>
+          <td data-label="Decision">
+            {% if tr.status == 'Pending' %}
+            <div class="action-stack">
+              <form method="POST" action="{{ url_for('main.approve_transfer', transfer_id=tr.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="next_page" value="redistribution" />
+                <button type="submit" class="btn btn-action btn-approve" aria-label="Approve transfer of {{ tr.quantity | round(0) | int }} units of {{ tr.medicine_name }} from {{ tr.from_facility_name }} to {{ tr.to_facility_name }}">
+                  Approve
+                </button>
+              </form>
+              <form method="POST" action="{{ url_for('main.reject_transfer', transfer_id=tr.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="next_page" value="redistribution" />
+                <button type="submit" class="btn btn-action btn-danger-outline" aria-label="Reject transfer of {{ tr.medicine_name }}">
+                  Reject
+                </button>
+              </form>
+            </div>
+            {% else %}
+              <span class="cell-sub">Completed ({{ tr.status }})</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="9" class="empty-cell">No transfer proposals currently queued.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

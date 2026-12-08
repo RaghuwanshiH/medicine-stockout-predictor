@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}Clinic Settings — MediStock{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Clinic Thresholds &amp; Facility Settings</h1>
+    <p class="page-subtitle">Configure global prediction thresholds and rural facility names. All changes are validated and persisted.</p>
+  </div>
+</div>
+
+<section class="panel" aria-label="Thresholds and facility configuration form">
+  <form method="POST" action="{{ url_for('main.update_settings') }}" class="add-form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <input type="hidden" name="next_page" value="settings" />
+
+    <h2>Prediction Thresholds</h2>
+    <div class="form-grid">
+      <div class="form-field">
+        <label for="set-lead-time">Default Lead Time (days, 0&ndash;365)</label>
+        <input
+          type="number"
+          id="set-lead-time"
+          name="lead_time"
+          class="form-control"
+          min="0"
+          max="365"
+          required
+          value="{{ state.settings.lead_time }}"
+        />
+      </div>
+
+      <div class="form-field">
+        <label for="set-safety-days">Safety Days Buffer (1&ndash;90)</label>
+        <input
+          type="number"
+          id="set-safety-days"
+          name="safety_days"
+          class="form-control"
+          min="1"
+          max="90"
+          required
+          value="{{ state.settings.safety_days }}"
+        />
+      </div>
+
+      <div class="form-field">
+        <label for="set-expiry-days">Expiry Alert Window (days, 1&ndash;365)</label>
+        <input
+          type="number"
+          id="set-expiry-days"
+          name="expiry_alert_days"
+          class="form-control"
+          min="1"
+          max="365"
+          required
+          value="{{ state.settings.expiry_alert_days }}"
+        />
+      </div>
+    </div>
+
+    <h2>Rural Healthcare Facilities</h2>
+    <div class="facility-settings-list">
+      {% for fac in state.facilities %}
+      <div class="facility-setting-row">
+        <div class="form-field">
+          <label for="fac-name-{{ fac.id }}">Facility #{{ fac.id }} Name</label>
+          <input
+            type="text"
+            id="fac-name-{{ fac.id }}"
+            name="facility_name_{{ fac.id }}"
+            class="form-control"
+            required
+            maxlength="100"
+            value="{{ fac.name }}"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="fac-district-{{ fac.id }}">District / Clinic Type</label>
+          <input
+            type="text"
+            id="fac-district-{{ fac.id }}"
+            name="facility_district_{{ fac.id }}"
+            class="form-control"
+            required
+            maxlength="100"
+            value="{{ fac.district }}"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="fac-dist-{{ fac.id }}">Hub Distance (km)</label>
+          <input
+            type="number"
+            id="fac-dist-{{ fac.id }}"
+            name="facility_distance_{{ fac.id }}"
+            class="form-control"
+            min="0"
+            max="2000"
+            step="0.5"
+            required
+            value="{{ fac.distance_km }}"
+          />
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-xl">Save Settings</button>
+  </form>
+</section>
+{% endblock %}

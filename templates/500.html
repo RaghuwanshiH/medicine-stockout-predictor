@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}{{ error_code or 500 }} Error — MediStock{% endblock %}
+
+{% block content %}
+<section class="panel error-panel" aria-label="Application error">
+  <h1>{{ error_code or 500 }} &mdash; {{ error_title or "Unexpected Error" }}</h1>
+  <p>{{ error_message or "Something went wrong while processing your request. Please try again." }}</p>
+  <a href="{{ url_for('main.dashboard') }}" class="btn btn-primary btn-lg">Return to Dashboard</a>
+</section>
+{% endblock %}

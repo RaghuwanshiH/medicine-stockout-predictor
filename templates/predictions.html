@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}Stockout Predictions — MediStock{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Predictive Stockout Intelligence</h1>
+    <p class="page-subtitle">Projected depletion dates calculated from live consumption rates and current clinic balances.</p>
+  </div>
+</div>
+
+<section class="panel" aria-label="Stockout risk windows">
+  <div class="panel-header">
+    <h2>Stockout Risk Horizon</h2>
+    <span class="panel-meta">Items projected to deplete within 4, 7, and 14 days</span>
+  </div>
+  <div class="css-bar-chart">
+    {% for bar in state.risk_chart %}
+    <div class="bar-row">
+      <div class="bar-meta">
+        <span class="bar-label">{{ bar.label }}</span>
+        <span class="bar-count">{{ bar.count }} item(s)</span>
+      </div>
+      <div class="bar-track" aria-hidden="true">
+        <div class="bar-fill bar-{{ bar.tone }} bar-pct-{{ bar.pct_bucket }}"></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel" aria-label="Projected stockout dates table">
+  <div class="panel-header">
+    <h2>Projected Stockout Dates</h2>
+    <span class="panel-meta">Sorted by earliest stockout risk</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <caption>Predicted days left and projected stockout dates for all tracked clinic medicines.</caption>
+      <thead>
+        <tr>
+          <th scope="col">Medicine</th>
+          <th scope="col">Facility</th>
+          <th scope="col">Stock</th>
+          <th scope="col">Daily Use</th>
+          <th scope="col">Days Left</th>
+          <th scope="col">Projected Stockout Date</th>
+          <th scope="col">Lead Time</th>
+          <th scope="col">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in prediction_items %}
+        <tr class="row-{{ item.status_css }}">
+          <td data-label="Medicine"><strong>{{ item.name }}</strong></td>
+          <td data-label="Facility">{{ item.facility_name }}</td>
+          <td data-label="Stock">{{ item.stock_display }}</td>
+          <td data-label="Daily Use">{{ item.daily_use_display }}/day</td>
+          <td data-label="Days Left"><strong>{{ item.days_left_display }}</strong> days</td>
+          <td data-label="Projected Stockout Date"><strong>{{ item.projected_stockout_date }}</strong></td>
+          <td data-label="Lead Time">{{ item.lead_time }} days</td>
+          <td data-label="Status">
+            <span class="status-badge badge-{{ item.status_css }}">
+              {% if item.status_code == 'RED' %}&#9679;{% elif item.status_code == 'YELLOW' %}&#9650;{% else %}&#10003;{% endif %}
+              {{ item.status_label }}
+            </span>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="empty-cell">No medicine records found.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}Impact Reports — MediStock{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Supply Intelligence Impact Reports</h1>
+    <p class="page-subtitle">Live impact metrics computed directly from completed transfers, orders, and expiry records in SQLite.</p>
+  </div>
+</div>
+
+<section class="summary-grid" aria-label="Impact summary cards">
+  <div class="summary-card card-green">
+    <span class="card-label">Total Stockouts Prevented</span>
+    <span class="card-value">{{ report.stockouts_prevented }}</span>
+    <span class="card-hint">Completed transfers + orders placed</span>
+  </div>
+
+  <div class="summary-card card-blue">
+    <span class="card-label">Wastage Saved</span>
+    <span class="card-value">{{ report.wastage_saved_units | round(0) | int }} units</span>
+    <span class="card-hint">Rs {{ report.wastage_saved_rs | round(0) | int }} saved (Potential at risk: {{ report.potential_wastage_units | round(0) | int }} units)</span>
+  </div>
+
+  <div class="summary-card card-yellow">
+    <span class="card-label">Transfers Completed</span>
+    <span class="card-value">{{ report.transfers_completed }}</span>
+    <span class="card-hint">Approved inter-clinic stock moves</span>
+  </div>
+
+  <div class="summary-card card-red">
+    <span class="card-label">Orders Placed</span>
+    <span class="card-value">{{ report.orders_placed }}</span>
+    <span class="card-hint">Supplier procurement orders</span>
+  </div>
+</section>
+
+<section class="panel" aria-label="Supply interventions bar chart">
+  <div class="panel-header">
+    <h2>Completed Interventions Overview</h2>
+    <span class="panel-meta">Pure CSS bar chart computed from database rows</span>
+  </div>
+
+  <div class="css-bar-chart">
+    {% for bar in report.chart_bars %}
+    <div class="bar-row">
+      <div class="bar-meta">
+        <span class="bar-label">{{ bar.label }}</span>
+        <span class="bar-count">{{ bar.value }}</span>
+      </div>
+      <div class="bar-track" aria-hidden="true">
+        <div class="bar-fill bar-{{ bar.tone }} bar-pct-{{ bar.pct_bucket }}"></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

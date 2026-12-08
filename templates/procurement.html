@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block title %}Intelligent Procurement — MediStock{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Intelligent Procurement Planning</h1>
+    <p class="page-subtitle">Pack-rounded reorder quantities covering supplier lead time plus {{ state.settings.safety_days }}-day safety stock.</p>
+  </div>
+  <div class="cost-pill" aria-live="polite">
+    Total Procurement Cost: <strong>Rs {{ state.procurement_plan.total_cost | round(0) | int }}</strong>
+  </div>
+</div>
+
+<section class="panel" aria-label="Suggested procurement orders">
+  <div class="panel-header">
+    <h2>Recommended Supplier Orders</h2>
+    <span class="panel-meta">Formula: Daily Use &times; Lead Time + Safety Stock &minus; Current Stock (pack size 50)</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <caption>Medicines requiring supplier purchase orders with lead-time editing and estimated cost.</caption>
+      <thead>
+        <tr>
+          <th scope="col">Medicine</th>
+          <th scope="col">Facility</th>
+          <th scope="col">Current Stock</th>
+          <th scope="col">Daily Use</th>
+          <th scope="col">Days Left</th>
+          <th scope="col">Suggested Order</th>
+          <th scope="col">Lead Time</th>
+          <th scope="col">Est. Cost</th>
+          <th scope="col">Priority</th>
+          <th scope="col">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in state.procurement_plan["items"] %}
+        <tr class="{% if item.priority == 'High' %}row-red{% elif item.priority == 'Medium' %}row-yellow{% endif %}">
+          <td data-label="Medicine"><strong>{{ item.medicine_name }}</strong></td>
+          <td data-label="Facility">{{ item.facility_name }}</td>
+          <td data-label="Current Stock">{{ item.current_stock_display }}</td>
+          <td data-label="Daily Use">{{ item.daily_use_display }}/day</td>
+          <td data-label="Days Left">{{ item.days_left_display }} days</td>
+          <td data-label="Suggested Order"><strong>{{ item.suggested_order_qty }} units</strong></td>
+          <td data-label="Lead Time">
+            <form method="POST" action="{{ url_for('main.update_medicine_lead_time', med_id=item.medicine_id) }}" class="inline-lead-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <input type="hidden" name="next_page" value="procurement" />
+              <label for="lead-{{ item.medicine_id }}" class="sr-only">Lead time days for {{ item.medicine_name }}</label>
+              <input
+                type="number"
+                id="lead-{{ item.medicine_id }}"
+                name="lead_time"
+                class="lead-input"
+                min="0"
+                max="365"
+                value="{{ item.lead_time }}"
+              />
+              <button type="submit" class="btn btn-action btn-outline">Save</button>
+            </form>
+          </td>
+          <td data-label="Est. Cost">Rs {{ item.estimated_cost | round(0) | int }}</td>
+          <td data-label="Priority">
+            <span class="priority-badge priority-{{ item.priority | lower }}">{{ item.priority }}</span>
+          </td>
+          <td data-label="Action">
+            <form method="POST" action="{{ url_for('main.place_procurement_order') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <input type="hidden" name="next_page" value="procurement" />
+              <input type="hidden" name="medicine_name" value="{{ item.medicine_name }}" />
+              <input type="hidden" name="facility_id" value="{{ item.facility_id }}" />
+              <input type="hidden" name="quantity" value="{{ item.suggested_order_qty }}" />
+              <input type="hidden" name="lead_time" value="{{ item.lead_time }}" />
+              <button type="submit" class="btn btn-action btn-primary">Order Now</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="10" class="empty-cell">No procurement orders needed right now.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel" aria-label="Placed procurement orders">
+  <div class="panel-header">
+    <h2>Placed Orders History</h2>
+    <span class="panel-meta">{{ state.orders | length }} order(s) recorded</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <caption>History of procurement orders submitted to suppliers.</caption>
+      <thead>
+        <tr>
+          <th scope="col">Order ID</th>
+          <th scope="col">Medicine</th>
+          <th scope="col">Facility</th>
+          <th scope="col">Quantity</th>
+          <th scope="col">Lead Time</th>
+          <th scope="col">Status</th>
+          <th scope="col">Created At</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ord in state.orders %}
+        <tr>
+          <td data-label="Order ID">#{{ ord.id }}</td>
+          <td data-label="Medicine"><strong>{{ ord.medicine_name }}</strong></td>
+          <td data-label="Facility">{{ ord.facility_name }}</td>
+          <td data-label="Quantity">{{ ord.quantity | round(0) | int }} units</td>
+          <td data-label="Lead Time">{{ ord.lead_time }} days</td>
+          <td data-label="Status"><span class="status-badge badge-green">{{ ord.status }}</span></td>
+          <td data-label="Created At">{{ ord.created_at }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="empty-cell">No supplier orders placed yet. Use "Order Now" above to record an order.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

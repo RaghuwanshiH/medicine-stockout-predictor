@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}404 Page Not Found — MediStock{% endblock %}
+
+{% block content %}
+<section class="panel error-panel" aria-label="Page not found">
+  <h1>404 &mdash; Page Not Found</h1>
+  <p>{{ error_message or "The MediStock page you requested could not be found." }}</p>
+  <a href="{{ url_for('main.dashboard') }}" class="btn btn-primary btn-lg">Return to Dashboard</a>
+</section>
+{% endblock %}

@@ -1,0 +1,446 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — MediStock{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Clinic Supply Intelligence Dashboard</h1>
+    <p class="page-subtitle">Real-time stockout prediction, expiry tracking, and smart redistribution across rural health facilities.</p>
+  </div>
+  <a href="#add-medicine-section" class="btn btn-primary btn-lg">+ Add Medicine</a>
+</div>
+
+<!-- 4 Dashboard Summary Cards -->
+<section class="summary-grid" aria-label="Supply summary metrics">
+  <div class="summary-card card-blue">
+    <span class="card-label">Total Medicines Tracked</span>
+    <span class="card-value">{{ state.summary.total_medicines }}</span>
+    <span class="card-hint">Across {{ state.facilities | length }} facilities</span>
+  </div>
+
+  <div class="summary-card card-red">
+    <span class="card-label">At Risk within 7 Days</span>
+    <span class="card-value">{{ state.summary.at_risk_7d }}</span>
+    <span class="card-hint">Critical stockout or out of stock</span>
+  </div>
+
+  <div class="summary-card card-yellow">
+    <span class="card-label">Expiring Soon (&le; 30 Days)</span>
+    <span class="card-value">{{ state.summary.expiring_30d }}</span>
+    <span class="card-hint">Prioritize FEFO or transfer</span>
+  </div>
+
+  <div class="summary-card card-green">
+    <span class="card-label">Suggested Transfers</span>
+    <span class="card-value">{{ state.summary.suggested_transfers }}</span>
+    <span class="card-hint">Surplus redistribution ready</span>
+  </div>
+</section>
+
+<!-- Red Auto-Alert Banner (< 7 days) -->
+{% if state.at_risk_items %}
+<section class="alert-banner alert-danger" role="alert" aria-live="polite">
+  <div class="alert-head">
+    <span class="alert-icon" aria-hidden="true">!</span>
+    <div>
+      <h2>Auto Alert: Medicines at Risk Within 7 Days</h2>
+      <p>Immediate action required to prevent stockouts at rural clinics.</p>
+    </div>
+  </div>
+  <ul class="alert-list">
+    {% for item in state.at_risk_items %}
+    <li>
+      <strong>{{ item.name }} ({{ item.facility_name }})</strong>:
+      {% if item.is_out_of_stock %}
+        Out of stock (0 units left)
+      {% else %}
+        {{ item.days_left_display }} days left ({{ item.stock_display }} units, {{ item.daily_use_display }}/day)
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<!-- Yellow Expiry Warning Banner (<= 30 days) -->
+{% if state.expiring_items %}
+<section class="alert-banner alert-warning" role="alert" aria-live="polite">
+  <div class="alert-head">
+    <span class="alert-icon" aria-hidden="true">&#9888;</span>
+    <div>
+      <h2>Medicine Expiry Intelligence (Within 30 Days)</h2>
+      <p>Follow First-Expired-First-Out (FEFO) rotation, transfer surplus, or discard expired batches.</p>
+    </div>
+  </div>
+  <ul class="alert-list">
+    {% for item in state.expiring_items %}
+    <li>
+      <strong>{{ item.name }} ({{ item.facility_name }})</strong>:
+      {{ item.expiry_badge }} ({{ item.expiry_date }}) &mdash;
+      Est. unused wastage: {{ item.wastage_units }} units &mdash;
+      Action: <strong>{{ item.recommended_expiry_action }}</strong>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<!-- Feature 5: AI Decision Intelligence Panel (3 Cards) -->
+<section class="panel" aria-label="AI Decision Intelligence Recommendations">
+  <div class="panel-header">
+    <h2>AI Decision Intelligence</h2>
+    <span class="panel-meta">Explainable recommendations computed from live facility data</span>
+  </div>
+
+  <div class="ai-grid">
+    {% for card in state.ai_cards %}
+    <article class="ai-card ai-tone-{{ card.tone }}">
+      <div class="ai-card-top">
+        <span class="ai-tag">{{ card.category }}</span>
+        <span class="confidence-badge">Confidence: {{ card.confidence }}</span>
+      </div>
+      <h3>{{ card.headline }}</h3>
+      <p class="ai-reason"><strong>Reason:</strong> {{ card.reason }}</p>
+      <p class="ai-impact"><strong>Impact:</strong> {{ card.impact }}</p>
+      <p class="ai-confidence-note">{{ card.confidence_explanation }}</p>
+      <p class="ai-facilities"><strong>Facilities affected:</strong> {{ card.affected_facilities | join(', ') }}</p>
+      <a href="{{ url_for(card.action_endpoint) }}" class="btn btn-primary btn-md">{{ card.button_label }}</a>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<!-- Stockout Risk CSS Chart + Facility Overview -->
+<div class="two-col-grid">
+  <section class="panel" aria-label="Stockout Risk Window Chart">
+    <div class="panel-header">
+      <h2>Stockout Risk Forecast</h2>
+      <a href="{{ url_for('main.predictions') }}" class="text-link">Full Forecast &rarr;</a>
+    </div>
+    <div class="css-bar-chart">
+      {% for bar in state.risk_chart %}
+      <div class="bar-row">
+        <div class="bar-meta">
+          <span class="bar-label">{{ bar.label }}</span>
+          <span class="bar-count">{{ bar.count }} item(s)</span>
+        </div>
+        <div class="bar-track" aria-hidden="true">
+          <div class="bar-fill bar-{{ bar.tone }} bar-pct-{{ bar.pct_bucket }}"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Facility Inventory Overview">
+    <div class="panel-header">
+      <h2>Facility Inventory Overview</h2>
+      <a href="{{ url_for('main.redistribution') }}" class="text-link">Redistribution Queue &rarr;</a>
+    </div>
+    <div class="facility-cards">
+      {% for fac in state.facility_overview %}
+      <div class="facility-card">
+        <div class="facility-head">
+          <h3>{{ fac.name }}</h3>
+          <span class="facility-dist">{{ fac.district }}</span>
+        </div>
+        <div class="facility-badges">
+          <span class="mini-badge mini-green">Surplus: {{ fac.surplus_count }}</span>
+          <span class="mini-badge mini-red">At Risk: {{ fac.at_risk_count }}</span>
+          <span class="mini-badge mini-blue">Transfers: {{ fac.suggested_transfers_count }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<!-- Search Bar, Facility Dropdown & Status Filters -->
+<section class="panel" aria-label="Search and filter medicines">
+  <form method="GET" action="{{ url_for('main.dashboard') }}" class="filter-form" id="filter-form">
+    <div class="filter-row">
+      <div class="filter-field grow">
+        <label for="search-input">Search Medicine or Facility</label>
+        <input
+          type="search"
+          id="search-input"
+          name="q"
+          class="form-control"
+          placeholder="Search e.g. Medicine X, ORS, Paracetamol..."
+          value="{{ query }}"
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="filter-field">
+        <label for="facility-filter">Facility</label>
+        <select id="facility-filter" name="facility_id" class="form-control">
+          <option value="all" {% if facility_filter == 'all' %}selected{% endif %}>All Facilities</option>
+          {% for fac in state.facilities %}
+          <option value="{{ fac.id }}" {% if facility_filter == (fac.id | string) %}selected{% endif %}>{{ fac.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-secondary btn-lg">Apply</button>
+        <button type="button" id="clear-filters-btn" class="btn btn-outline btn-lg">Clear</button>
+      </div>
+    </div>
+
+    <div class="status-pills" role="group" aria-label="Filter by risk status">
+      <button type="button" class="status-pill {% if status_filter == 'ALL' %}active{% endif %}" data-status-filter="ALL">All</button>
+      <button type="button" class="status-pill pill-red {% if status_filter == 'RED' %}active{% endif %}" data-status-filter="RED">&#9679; RED - Danger</button>
+      <button type="button" class="status-pill pill-yellow {% if status_filter == 'YELLOW' %}active{% endif %}" data-status-filter="YELLOW">&#9650; YELLOW - Warning</button>
+      <button type="button" class="status-pill pill-green {% if status_filter == 'GREEN' %}active{% endif %}" data-status-filter="GREEN">&#10003; GREEN - Safe</button>
+    </div>
+  </form>
+</section>
+
+<!-- Medicine Stock Table -->
+<section class="panel" aria-label="Medicine inventory table">
+  <div class="panel-header">
+    <h2>Medicine Stock &amp; Prediction Table</h2>
+    <span class="panel-meta" id="visible-row-count" aria-live="polite">Showing {{ filtered_items | length }} item(s)</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table" id="medicine-table">
+      <caption>Current clinic medicine stock, daily consumption, predicted days left, status, expiry date, and quick stock actions.</caption>
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">Facility</th>
+          <th scope="col">Stock</th>
+          <th scope="col">Daily Use</th>
+          <th scope="col">Days Left</th>
+          <th scope="col">Status</th>
+          <th scope="col">Expiry Date</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in filtered_items %}
+        <tr
+          class="med-row row-{{ item.status_css }}"
+          data-name="{{ item.name | lower }}"
+          data-facility-id="{{ item.facility_id }}"
+          data-facility-name="{{ item.facility_name | lower }}"
+          data-status="{{ item.status_code }}"
+        >
+          <td data-label="Name">
+            <div class="cell-primary">{{ item.name }}</div>
+            <div class="cell-sub">{{ item.status_reason }}</div>
+            {% if item.is_use_first %}
+              <span class="chip chip-fefo">Use First (FEFO)</span>
+            {% endif %}
+          </td>
+          <td data-label="Facility">{{ item.facility_name }}</td>
+          <td data-label="Stock"><strong>{{ item.stock_display }}</strong> units</td>
+          <td data-label="Daily Use">{{ item.daily_use_display }} /day</td>
+          <td data-label="Days Left"><strong>{{ item.days_left_display }}</strong> days</td>
+          <td data-label="Status">
+            <span class="status-badge badge-{{ item.status_css }}">
+              {% if item.status_code == 'RED' %}&#9679;{% elif item.status_code == 'YELLOW' %}&#9650;{% else %}&#10003;{% endif %}
+              {{ item.status_label }}
+            </span>
+          </td>
+          <td data-label="Expiry Date">
+            <span>{{ item.expiry_date }}</span>
+            {% if item.is_expired or item.is_expiring_soon %}
+              <span class="chip {% if item.is_expired %}chip-expired{% else %}chip-expiring{% endif %}">{{ item.expiry_badge }}</span>
+            {% endif %}
+          </td>
+          <td data-label="Actions">
+            <div class="action-stack">
+              <form method="POST" action="{{ url_for('main.record_daily_use', med_id=item.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="next_page" value="dashboard" />
+                <button type="submit" class="btn btn-action btn-use" aria-label="Subtract 1 day use for {{ item.name }} at {{ item.facility_name }}">
+                  -1 Day Use
+                </button>
+              </form>
+
+              <button
+                type="button"
+                class="btn btn-action btn-restock open-restock-btn"
+                data-med-id="{{ item.id }}"
+                data-med-name="{{ item.name }}"
+                data-facility-name="{{ item.facility_name }}"
+                aria-label="Restock {{ item.name }} at {{ item.facility_name }}"
+              >
+                + Restock
+              </button>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="empty-cell">No medicines match your current filter.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Add Medicine Form with Live Days Left Preview -->
+<section class="panel" id="add-medicine-section" aria-label="Add new medicine">
+  <div class="panel-header">
+    <h2>Add New Medicine</h2>
+    <span class="panel-meta">Days Left = Stock &divide; Daily Use (live preview)</span>
+  </div>
+
+  {% if form_error %}
+  <div id="add-form-error" class="flash-msg flash-error" role="alert">{{ form_error }}</div>
+  {% endif %}
+
+  <form method="POST" action="{{ url_for('main.add_medicine') }}" class="add-form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <input type="hidden" name="next_page" value="dashboard" />
+
+    <div class="form-grid">
+      <div class="form-field">
+        <label for="add-name">Medicine Name *</label>
+        <input
+          type="text"
+          id="add-name"
+          name="name"
+          class="form-control"
+          required
+          maxlength="100"
+          placeholder="e.g., Azithromycin 500mg"
+          {% if form_error %}aria-describedby="add-form-error"{% endif %}
+        />
+      </div>
+
+      <div class="form-field">
+        <label for="add-facility">Facility *</label>
+        <select id="add-facility" name="facility_id" class="form-control" required>
+          {% for fac in state.facilities %}
+          <option value="{{ fac.id }}">{{ fac.name }} ({{ fac.district }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="add-stock">Current Stock (units) *</label>
+        <input
+          type="number"
+          id="add-stock"
+          name="stock"
+          class="form-control"
+          min="0"
+          max="100000"
+          step="0.5"
+          required
+          placeholder="e.g., 100"
+        />
+      </div>
+
+      <div class="form-field">
+        <label for="add-daily-use">Daily Use (units/day) *</label>
+        <input
+          type="number"
+          id="add-daily-use"
+          name="daily_use"
+          class="form-control"
+          min="0"
+          max="100000"
+          step="0.5"
+          required
+          placeholder="e.g., 5"
+        />
+      </div>
+
+      <div class="form-field">
+        <label for="add-expiry">Expiry Date *</label>
+        <input
+          type="date"
+          id="add-expiry"
+          name="expiry_date"
+          class="form-control"
+          required
+          value="{{ state.today_iso }}"
+        />
+      </div>
+
+      <div class="form-field">
+        <label for="add-price">Unit Price (Rs)</label>
+        <input
+          type="number"
+          id="add-price"
+          name="unit_price"
+          class="form-control"
+          min="0"
+          max="100000"
+          step="0.5"
+          value="10"
+        />
+      </div>
+
+      <div class="form-field">
+        <label for="add-lead">Lead Time (days)</label>
+        <input
+          type="number"
+          id="add-lead"
+          name="lead_time"
+          class="form-control"
+          min="0"
+          max="365"
+          value="{{ state.settings.lead_time }}"
+        />
+      </div>
+
+      <div class="form-field">
+        <span class="field-label-static">Live Days Left Preview</span>
+        <div id="days-left-preview" class="preview-box" aria-live="polite">
+          Enter stock and daily use
+        </div>
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-xl">Save Medicine to Clinic</button>
+  </form>
+</section>
+
+<!-- Accessible Restock Dialog -->
+<div id="restock-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="restock-modal-title">
+  <div class="modal-card">
+    <h2 id="restock-modal-title">Restock Medicine</h2>
+    <p id="restock-modal-desc" class="modal-subtitle"></p>
+
+    <div class="quick-amt-grid">
+      <button type="button" class="btn btn-outline btn-lg quick-restock-amt" data-amount="25">+25</button>
+      <button type="button" class="btn btn-outline btn-lg quick-restock-amt" data-amount="50">+50</button>
+      <button type="button" class="btn btn-outline btn-lg quick-restock-amt" data-amount="100">+100</button>
+    </div>
+
+    <form id="restock-form" method="POST" action="">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <input type="hidden" name="next_page" value="dashboard" />
+
+      <div class="form-field">
+        <label for="restock-amount-input">Quantity to Add (units)</label>
+        <input
+          type="number"
+          id="restock-amount-input"
+          name="amount"
+          class="form-control"
+          min="1"
+          max="100000"
+          step="1"
+          value="50"
+          required
+        />
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="restock-cancel-btn" class="btn btn-outline btn-lg">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-lg">Confirm Restock</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
